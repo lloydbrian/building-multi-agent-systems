@@ -4,49 +4,51 @@
 
 The system uses four smolagents `ToolCallingAgent`s on gpt-4o-mini (diagram: `workflow_diagram.md` / `.png`).
 
-- **Orchestrator.** Reads the request, picks out the request date and delivery deadline, and calls the three workers in a fixed order. It then writes the customer reply. It has no database tools of its own, and its model runs with `parallel_tool_calls=False` so each step sees the previous worker's result.
-- **Inventory agent.** Maps the customer's wording to exact catalog names (`check_inventory` → `get_all_inventory`) and checks whether stock covers each item (`check_stock_level` → `get_stock_level`). When stock is short it restocks (`reorder_stock` → `get_supplier_delivery_date`, `get_cash_balance`, `create_transaction`). A restock only happens if the supplier can deliver by the customer's deadline and there is enough cash. This is where impossible requests get rejected.
-- **Quoting agent.** Looks up similar past quotes (`search_past_quotes` → `search_quote_history`) and prices the order (`calculate_quote`). The bulk discount is based on total units: 5% at 500+, 10% at 1,000+ and 15% at 5,000+.
-- **Sales agent.** Records each sale (`fulfill_order` → `get_stock_level`, `create_transaction`) and runs an internal health check (`financial_summary` → `generate_financial_report`).
+- **Orchestrator.** Reads the request date and delivery deadline and delegates to three workers, one at a time, on a model with `parallel_tool_calls=False`. A smolagents `final_answer_checks` rule stops it from finishing while any order line is still SHORT, AVAILABLE or QUOTED.
+- **Inventory agent.** Gets the exact catalog names from `check_inventory` (→ `get_all_inventory`). For each requested line it calls `check_stock_level` (→ `get_stock_level`). That registers the line once, with the customer's own wording, quantity and unit, converts reams to sheets (1 ream = 500 sheets), rejects a catalog item of a different product type, and checks stock. `reorder_stock` (→ `get_supplier_delivery_date`, `get_cash_balance`, `create_transaction`) restocks a short line only if the supplier can deliver by the customer's deadline and there is enough cash.
+- **Quoting agent.** `search_past_quotes` (→ `search_quote_history`) gives reference quotes. `calculate_quote` prices every available line with one bulk discount based on total units: 5% at 500+, 10% at 1,000+ and 15% at 5,000+.
+- **Sales agent.** `fulfill_order` (→ `get_stock_level`, `create_transaction`) sells each quoted line at its quoted price. `financial_summary` (→ `generate_financial_report`) is an internal health check.
 
 `init_database` and `generate_sample_inventory` build the database at the start of each run, so every starter helper is used.
 
-**Why this design.** Each worker owns one kind of decision: stock, price or sale. Only the inventory agent writes `stock_orders`, and only the sales agent writes `sales`, so responsibilities don't overlap. The business rules sit in tools rather than prompts, because gpt-4o-mini follows a tool result more reliably than an instruction:
-- delivery deadlines, cash checks and discount tiers;
-- exact-name lookup that suggests the closest catalog names when there's no match;
-- a price check in `fulfill_order` that only accepts a line total matching a valid discount tier.
+**Why this design.** Each worker owns one decision: stock, price or sale. Only the inventory agent writes `stock_orders`, and only the sales agent writes `sales`. The first version passed item names, quantities and prices between agents as free text. That is where the reviewed errors came from:
+- a cardstock line was sold as colored paper;
+- 500 reams were priced as 500 sheets;
+- two replies confirmed orders that never sold.
 
-Early test runs drove two fixes:
-- **Order of steps.** Without `parallel_tool_calls=False`, the orchestrator sent the quoting and sales agents parallel tool calls, so sales were recorded before a quote existed.
-- **Worker output format.** smolagents' default managed-agent report format buried the exact item names, so I replaced it with a compact per-item line format.
+The redesign fixes each of these in code rather than in prompts:
+1. **Order ledger per request.** Each line is registered once and later tools refer to it by line number, so the product, quantity and unit can't drift between agents. A retry using shorter wording, such as "Colored paper" for "A5 colored paper", merges into the original line and is still judged against the customer's wording.
+2. **Product and unit rules.** A product word in the request (cardstock, glossy, envelope, ...) must appear in the catalog item, and A3/A5 sizes aren't sold as A4. Reams are converted at 500 sheets. Packets and boxes of unknown size get a request for clarification. Declining a product type the catalog does carry needs an explicit decline.
+3. **Reply from recorded sales.** `compose_customer_reply` confirms only lines matched to sale rows written during that request (same item, units and price). It gives a specific reason for every other line: not carried, no exact match (no substitution without approval), supplier can't meet the deadline, or pack size needed. It doesn't rely on IDs returned by `create_transaction`, because that helper reads `last_insert_rowid()` on a new connection and returned the wrong rows in testing. Replies never show costs, cash, stock counts or errors.
 
 ## Evaluation results (`test_results.csv`)
 
-Starting cash was $45,059.70. Final cash was $45,081.65 and final inventory value $4,192.25.
+All 20 requests ran with no errors. Starting cash was $45,059.70; final cash was $43,724.10 and final inventory value $3,968.40.
 
 **Rubric checks**
-- **Cash changed on 18 of 20 requests.** Every request except 15 and 18 changed the balance.
-- **At least one item was sold on 16 of 20 requests.** Every sale was checked against the `transactions` table. Full orders: 1 (3 items, $65.00), 5 (3 items, $121.50 with 10% off), 12 (3 items, $39.90), 20 (5,000 flyers + 2,000 posters, $2,337.50 with 15% off).
-- **Requests 15 and 18 were fully rejected with a reason.** The other partial orders explained each missing item:
-  - Request 14: A4 paper and poster paper "cannot be delivered in time".
-  - Request 17: napkins and cups "supplier cannot deliver by the deadline".
-  - Requests 2, 3, 16 and 20: items the company doesn't stock, such as balloons, A3 paper and tickets, marked "not carried".
+- **Cash changed on 17 of 20 requests.** The exceptions are requests 15 and 18 (nothing sold) and request 4, where a $12.50 restock exactly offset a $12.50 sale.
+- **Confirmed sales on 18 of 20 requests.** Every confirmed line matches one of the 35 sale rows in the database.
+- **Requests 15 and 18 were fully declined with reasons.** Partial orders explain each missing line. For example, request 17 says napkins and cups can't be delivered before the 04-15 deadline, and request 2 says balloons are not carried.
+
+**The four requests from the review**
+- **Request 3:** "500 reams of printer paper = 250,000 sheets at 500 sheets per ream", sold as Standard copy paper for $8,500.00 at 15% off. Stock check, restock, quote and sale all used 250,000 sheets. A3 paper is declined.
+- **Request 4:** only the 250 sheets of A4 paper that actually sold are confirmed ($12.50). "Recycled cardstock" is declined because no catalog item is both recycled and cardstock, and the reply says the company won't substitute without approval.
+- **Request 6:** all three lines sold and are confirmed (total $96.30). Each matches a sale row.
+- **Request 12:** "colorful cardstock" is sold as Cardstock ($28.50), not Colored paper.
 
 **Strengths**
-- **Name mapping works.** Varied customer wording lands on catalog items: "A4 glossy paper" became Glossy paper, "poster board" became Large poster paper (24x36 inches), "printer paper" became Standard copy paper.
-- **Restocking follows the rules.** It buys only when stock is short and only when delivery beats the deadline. For example, request 3 restocked 9,828 sheets of A4 to fill a 10,000-sheet order, arriving 04-11 for a 04-15 deadline.
-- **Replies explain discounts.** For example, request 2: "5% bulk discount for 800 units". No reply shows costs, cash, stock counts or internal errors.
-- **The price check stops invented prices.** In request 6 it rejected 21 attempts to record sales at made-up prices.
+- **Product matching holds.** Varied wording maps to the right product type: "poster boards (24" x 36")" became Large poster paper, and "white printer paper" became Standard copy paper. Different products are refused rather than substituted: A5 colored paper (request 8) and recycled kraft envelopes (request 9).
+- **Feasibility comes from the supplier rules.** Large rush orders are declined by actual lead time. For example, 5,000 sheets of A4 for a 6-day window in request 14 is refused because the supplier needs 7 days for orders over 1,000.
+- **Discounts are explained.** Every reply states the rate and the rule, or that orders under 500 units pay list price.
 
 **Weak spots**
-- **Replies sometimes contradict the sales record.** Requests 4 and 6 tell the customer their order is confirmed, but the sales agent reported NOT FULFILLED and no sale exists in the database. In request 6 the sales agent got stuck passing quantity 1 for each item.
-- **Wrong rejection reasons.** Request 18 says cardstock, copy paper and colored paper are "not carried", and request 15 says A4 paper is "not carried". The right reasons were that the inventory step failed (request 18) and the supplier lead time (request 15).
-- **Wasted restock.** Request 19 bought 1,000 Cardstock it then told the customer it couldn't supply.
-- **Inconsistent rationale.** Request 1 omits the "no discount under 500 units" note, and request 3 describes a per-item discount even though one order-level rate was applied.
-- **No margin.** Sales are priced at the catalog price, which is also the restock cost. With discounts and the 100-unit restock buffer, total assets fell from about $50,060 to $49,274. Request 20 sold 5,000 flyers for $637.50 after paying $765.00 to restock them.
+- **Generous matches.** Some matches are reasonable but loose: "colored paper" became Bright-colored paper (request 1), and "cardstock" became 100 lb cover stock (request 13) or 250 gsm cardstock (requests 6, 7, 10, 14), which cost more than standard Cardstock.
+- **Duplicated wording.** In request 5 the agent put the quantity into the item wording, so the reply reads "500 sheets of 500 sheets of 8.5"x11" colored paper". The quantities and prices are correct.
+- **No margin.** Sale prices equal restock cost, so restocking for a discounted sale loses money. Request 3 bought 250,100 sheets of copy paper for $10,004 to fill an $8,500 sale. Total assets fell from about $50,060 to $47,693.
+- **Prompt compliance still matters.** The completion check had to push the orchestrator to finish pending lines 5 times. The checks catch the mistakes, but each one costs extra calls.
 
 ## Improvements
 
-1. **Build the reply from the sales record.** Instead of letting the orchestrator paraphrase worker text, have it draft the reply only from the `SOLD` lines (or from that request's `transactions` rows). Code would fill in the confirmed items and totals, and the LLM would only write the wording. That removes the false confirmations in requests 4 and 6. Passing structured JSON between agents instead of free text would also stop the quantity drift seen in request 6.
-2. **Add a margin to pricing.** Separate supplier cost from the selling price, for example list price = cost × 1.4. Give each item a minimum price floor so bulk discounts can't push a sale below cost. Size restocks from `min_stock_level` rather than a flat 100 units. Together these would turn sales like request 20 into profit.
-3. **Check feasibility before restocking.** Run the deadline check for every item before buying anything. That would avoid wasted purchases like request 19, and the customer would get one consistent reason (for example "lead time is 7 days for orders over 1,000 units") instead of "not carried".
+1. **Add a margin to pricing.** Separate supplier cost from selling price (for example, list price = cost × 1.4) and set a minimum price floor so discounts can't push a sale below cost. Size restocks to the order instead of buying the full shortfall plus reorder level for one-off bulk orders.
+2. **Parse the request into structured lines first.** Use a typed schema (description, quantity, unit) before the inventory agent runs, and prefer the cheapest catalog item that matches. That would remove the wording duplication in request 5 and the more expensive cardstock picks, and cut the retries the completion check now catches.
+3. **Offer substitutes for approval.** When a line is declined for lacking an exact match (e.g. recycled cardstock), include the closest catalog option and its price as a suggestion the customer can approve, rather than only declining.

@@ -1,115 +1,185 @@
 request_id,request_date,cash_balance,inventory_value,response
-1,2025-04-01,45124.7,4875.3,"Your order has been confirmed:
+1,2025-04-01,45102.7,4885.3,"Thank you for your request.
 
-- 200 sheets of A4 glossy paper
-- 100 sheets of heavy cardstock (white)
-- 100 sheets of colored paper (assorted colors)
+Confirmed for delivery by 2025-04-15:
+- 200 sheets of A4 glossy paper: supplied as Glossy paper, 200 x $0.20 = $40.00
+- 100 sheets of heavy cardstock (white): supplied as Cardstock, 100 x $0.15 = $15.00
+- 100 sheets of colored paper (assorted colors): supplied as Bright-colored paper, 100 x $0.12 = $12.00
+No bulk discount: orders under 500 units are charged at list price.
+Total: $67.00"
+2,2025-04-03,45065.7,4885.3,"Thank you for your request.
 
-**Total: $65.00**
+Confirmed for delivery by 2025-04-15:
+- 500 sheets of colorful poster paper: supplied as Poster paper, 500 x $0.25 less 5% = $118.75
+- 300 rolls of streamers: supplied as Party streamers, 300 x $0.05 less 5% = $14.25
+Bulk discount: 5%, because the quoted order totals 800 units (5% from 500 units, 10% from 1,000, 15% from 5,000).
+Total: $133.00
 
-All items will be delivered by April 15, 2025. Thank you for your order!"
-2,2025-04-03,45593.95,4375.3,"Your order has been confirmed:
-- 500 sheets of Large poster paper (24x36 inches)
-- 300 rolls of Party streamers
+Not supplied:
+- 200 units of balloons: we don't carry this product."
+3,2025-04-04,43493.55,4878.45,"Thank you for your request.
 
-Total: $489.25 (including a 5% bulk discount for 800 units).
+Confirmed for delivery by 2025-04-15:
+- 10,000 sheets of A4 paper: supplied as A4 paper, 10,000 x $0.05 less 15% = $425.00
+- 500 reams of printer paper = 250,000 sheets at 500 sheets per ream: supplied as Standard copy paper, 250,000 x $0.04 less 15% = $8,500.00
+Bulk discount: 15%, because the quoted order totals 260,000 units (5% from 500 units, 10% from 1,000, 15% from 5,000).
+Total: $8,925.00
 
-The supplies will be delivered by April 15, 2025. 
+Not supplied:
+- 5,000 sheets of A3 paper: we don't carry this product."
+4,2025-04-05,43493.55,4878.45,"Thank you for your request.
 
-Please note that the 200 balloons you requested are currently unavailable as they are not carried."
-3,2025-04-04,45522.55,4366.7,"Your order has been confirmed:
-- 10,000 sheets of A4 paper
-- 500 reams of standard copy paper
+Confirmed for delivery by 2025-04-15:
+- 250 sheets of A4 size printer paper: supplied as A4 paper, 250 x $0.05 = $12.50
+No bulk discount: orders under 500 units are charged at list price.
+Total: $12.50
 
-Total:
-- A4 paper: $425.00 (with a 15% bulk discount applied)
-- Standard copy paper: $19.00 (with a 5% bulk discount applied)
+Not supplied:
+- 500 sheets of high-quality, recycled cardstock in various colors: we don't carry this exact product, and we won't substitute a different one without your approval."
+5,2025-04-05,43555.05,4783.45,"Thank you for your request.
 
-The supplies will be delivered by April 15, 2025. Please note that the A3 paper is unavailable as it is not carried."
-4,2025-04-05,45516.55,4366.7,"We can confirm your order for 495 sheets of high-quality, recycled cardstock in various colors. The total price for this quantity is $69.75 after applying the bulk discount of 5%. Unfortunately, we cannot supply the 250 sheets of A4 size printer paper as it is not carried. The delivery will be made by your deadline of April 15, 2025."
-5,2025-04-05,45578.05,4271.7,"Your order has been confirmed:
-- 500 sheets of Colored Paper
-- 300 sheets of Cardstock in various colors
-- 200 rolls of Decorative adhesive tape (washi tape)
+Confirmed for delivery by 2025-04-15:
+- 500 sheets of 500 sheets of 8.5""x11"" colored paper: supplied as Colored paper, 500 x $0.10 less 10% = $45.00
+- 300 sheets of 300 sheets of cardstock in various colors: supplied as Cardstock, 300 x $0.15 less 10% = $40.50
+- 200 rolls of 200 rolls of decorative washi tape: supplied as Decorative adhesive tape (washi tape), 200 x $0.20 less 10% = $36.00
+Bulk discount: 10%, because the quoted order totals 1,000 units (5% from 500 units, 10% from 1,000, 15% from 5,000).
+Total: $121.50"
+6,2025-04-06,43507.350000000006,4783.45,"Thank you for your request.
 
-Total: $121.50 (including a 10% bulk discount)
+Confirmed for delivery by 2025-04-15:
+- 500 sheets of colorful construction paper: supplied as Construction paper, 500 x $0.07 less 10% = $31.50
+- 300 sheets of white printer paper: supplied as Standard copy paper, 300 x $0.04 less 10% = $10.80
+- 200 sheets of cardstock in various colors: supplied as 250 gsm cardstock, 200 x $0.30 less 10% = $54.00
+Bulk discount: 10%, because the quoted order totals 1,000 units (5% from 500 units, 10% from 1,000, 15% from 5,000).
+Total: $96.30"
+7,2025-04-07,43809.350000000006,4435.45,"Thank you for your request.
 
-Your supplies will be delivered by April 15, 2025. Thank you for your order!"
-6,2025-04-06,45515.1,4328.650000000001,"Your order has been confirmed:
-- 500 sheets of Colored paper
-- 300 sheets of Standard copy paper
-- 200 sheets of Cardstock
+Confirmed for delivery by 2025-04-15:
+- 500 sheets of glossy A4 paper: supplied as Glossy paper, 500 x $0.20 less 10% = $90.00
+- 200 sheets of heavyweight cardstock: supplied as 250 gsm cardstock, 200 x $0.30 less 10% = $54.00
+- 300 units of poster boards (24"" x 36""): supplied as Large poster paper (24x36 inches), 300 x $1.00 less 10% = $270.00
+Bulk discount: 10%, because the quoted order totals 1,000 units (5% from 500 units, 10% from 1,000, 15% from 5,000).
+Total: $414.00
 
-Total: $82.80 (including a 10% bulk discount)
+Not supplied:
+- 1,000 sheets of matte A3 paper: we don't carry this product."
+8,2025-04-07,43731.350000000006,4435.45,"Thank you for your request.
 
-The supplies will be delivered by April 15, 2025."
-7,2025-04-07,45073.5,4572.25,"Your order has been confirmed for the following items:
-- 500 sheets of Glossy paper
-- 1000 sheets of Matte paper
-- 300 sheets of Large poster paper (24"" x 36"")
-- 200 sheets of Cardstock
+Confirmed for delivery by 2025-04-15:
+- 500 sheets of A4 glossy paper: supplied as Glossy paper, 500 x $0.20 less 10% = $90.00
+- 1,000 sheets of A4 matte paper: supplied as Matte paper, 1,000 x $0.18 less 10% = $162.00
+- 3,000 sheets of A4 recycled paper: supplied as Recycled paper, 3,000 x $0.08 less 10% = $216.00
+Bulk discount: 10%, because the quoted order totals 4,500 units (5% from 500 units, 10% from 1,000, 15% from 5,000).
+Total: $468.00
 
-Total: $373.50 (including a 10% bulk discount for ordering over 2000 units).
+Not supplied:
+- 2,000 sheets of A5 colored paper: we don't carry this exact product, and we won't substitute a different one without your approval."
+9,2025-04-07,43751.350000000006,4415.45,"Thank you for your request.
 
-The supplies will be delivered by April 15, 2025."
-8,2025-04-07,45134.5,4422.25,"Your order has been confirmed with the following items:
-- 500 sheets of A4 glossy paper
-- 2000 sheets of A5 colored paper
-- 3000 sheets of A4 recycled paper
-
-The total for these items is $459.00 after applying a bulk discount of 15% for 6500 units. 
-
-Unfortunately, we could not fulfill the order for 1000 sheets of A4 matte paper as it is not available. 
-
-Your order will be delivered by April 15, 2025."
-9,2025-04-07,45154.5,4402.25,"Your order has been confirmed for the following items:
-- 100 sheets of A3 glossy paper
-
+Confirmed for delivery by 2025-04-10:
+- 100 sheets of A3 glossy paper: supplied as Glossy paper, 100 x $0.20 = $20.00
+No bulk discount: orders under 500 units are charged at list price.
 Total: $20.00
-Delivery by April 10, 2025.
 
-Unfortunately, the following items could not be supplied:
-- 200 sheets of A4 white printer paper: Not available
-- 50 packets of 100% recycled kraft paper envelopes: Not available"
-13,2025-04-08,45184.5,4372.249999999999,"Your order has been confirmed: 200 sheets of cardstock will be delivered by April 10, 2025. The total for this order is $30.00. Unfortunately, the A4 printing paper is unavailable as the supplier cannot deliver by the deadline."
-12,2025-04-08,45192.4,4372.249999999999,"Your order has been confirmed:
-- 200 sheets of Colored paper
-- 500 sheets of Standard copy paper
-- 100 Paper napkins
+Not supplied:
+- 200 sheets of A4 white printer paper: our supplier cannot deliver it before your 2025-04-10 deadline.
+- 50 packets of 100% recycled kraft paper envelopes: we don't carry this exact product, and we won't substitute a different one without your approval."
+13,2025-04-08,43851.350000000006,4315.45,"Thank you for your request.
 
-Total: $39.90 (including a 5% bulk discount)
+Confirmed for delivery by 2025-04-10:
+- 200 sheets of cardstock: supplied as 100 lb cover stock, 200 x $0.50 = $100.00
+No bulk discount: orders under 500 units are charged at list price.
+Total: $100.00
 
-All items will be delivered by April 15, 2025."
-10,2025-04-08,45167.4,4392.25,"Your order has been confirmed: 500 sheets of high-quality glossy paper and 300 sheets of sturdy cardstock. The total cost is $140.00 after applying a 5% bulk discount for 800 units. The supplies will be delivered by April 15, 2025."
-11,2025-04-08,45216.4,4392.25,"Your order has been confirmed: 500 sheets of A3 glossy paper and 300 sheets of A4 matte paper. The total is $149.00, with a 5% bulk discount applied to the glossy paper. The supplies will be delivered by April 15, 2025."
-14,2025-04-09,45212.65,4392.25,"Your order has been confirmed for 500 sheets of cardstock, with a total of $71.25. The delivery is scheduled for April 13, 2025, which is before your deadline of April 15, 2025. Unfortunately, the A4 paper and large poster paper are unavailable as the supplier cannot deliver them in time."
-15,2025-04-12,45212.65,4392.25,"Unfortunately, we cannot supply any of the requested items: A4 white paper, A3 colored paper, or cardboard for signage, as they are not carried in our inventory. Please let us know if you would like to explore alternative options or products."
-16,2025-04-13,45312.65,4292.249999999999,"Your order has been confirmed for 100 sheets of Large poster paper (24x36 inches). The total is $100.00, and it will be delivered by April 15, 2025. Unfortunately, the A4 printer paper and colorful construction paper are not carried and could not be supplied."
-17,2025-04-14,45360.15,4242.249999999999,"Your order has been confirmed for the following items:
-- 500 paper plates (biodegradable)
+Not supplied:
+- 500 sheets of A4 printing paper: our supplier cannot deliver it before your 2025-04-10 deadline."
+12,2025-04-08,43853.8,4308.400000000001,"Thank you for your request.
 
-Total: $47.50 (bulk discount applied)
+Confirmed for delivery by 2025-04-15:
+- 200 sheets of colorful cardstock: supplied as Cardstock, 200 x $0.15 less 5% = $28.50
+- 500 sheets of standard printer paper: supplied as Standard copy paper, 500 x $0.04 less 5% = $19.00
+- 100 sheets of paper napkins: supplied as Paper napkins, 100 x $0.02 less 5% = $1.90
+Bulk discount: 5%, because the quoted order totals 800 units (5% from 500 units, 10% from 1,000, 15% from 5,000).
+Total: $49.40"
+10,2025-04-08,43824.3,4328.400000000001,"Thank you for your request.
 
-Delivery will be made by April 15, 2025. Unfortunately, the following items could not be supplied:
-- 1000 sheets of A4 white printer paper: not carried
-- 500 sheets of A3 colored paper (assorted colors): not carried
-- 2000 table napkins (white): supplier cannot deliver by the deadline
-- 1000 paper cups (biodegradable): supplier cannot deliver by the deadline
+Confirmed for delivery by 2025-04-15:
+- 500 sheets of high-quality glossy paper: supplied as Glossy paper, 500 x $0.20 less 5% = $95.00
+- 300 sheets of sturdy cardstock: supplied as 250 gsm cardstock, 300 x $0.30 less 5% = $85.50
+Bulk discount: 5%, because the quoted order totals 800 units (5% from 500 units, 10% from 1,000, 15% from 5,000).
+Total: $180.50"
+11,2025-04-08,43816.600000000006,4328.400000000001,"Thank you for your request.
 
-Thank you for your order!"
-18,2025-04-14,45360.15,4242.249999999999,"Unfortunately, we cannot supply any of the requested items for your upcoming ceremony as all items are currently unavailable: high-quality white cardstock, standard printing paper, and colored paper in assorted colors are not carried. Please let us know if you would like to explore alternative options."
-19,2025-04-15,45309.15,4392.25,"Dear Customer,
+Confirmed for delivery by 2025-04-15:
+- 500 sheets of A3 glossy paper: supplied as Glossy paper, 500 x $0.20 less 5% = $95.00
+- 300 sheets of A4 matte paper: supplied as Matte paper, 300 x $0.18 less 5% = $51.30
+Bulk discount: 5%, because the quoted order totals 800 units (5% from 500 units, 10% from 1,000, 15% from 5,000).
+Total: $146.30"
+14,2025-04-09,43809.100000000006,4328.400000000001,"Thank you for your request.
 
-Thank you for your order request. We can confirm the following items:
+Confirmed for delivery by 2025-04-15:
+- 500 sheets of cardstock: supplied as 250 gsm cardstock, 500 x $0.30 less 5% = $142.50
+Bulk discount: 5%, because the quoted order totals 500 units (5% from 500 units, 10% from 1,000, 15% from 5,000).
+Total: $142.50
 
-- 1500 sheets of A3 matte paper at $243.00
+Not supplied:
+- 2,000 sheets of poster paper in various colors: our supplier cannot deliver it before your 2025-04-15 deadline.
+- 5,000 sheets of A4 paper: our supplier cannot deliver it before your 2025-04-15 deadline."
+15,2025-04-12,43809.100000000006,4328.400000000001,"Thank you for your request.
 
-Unfortunately, we cannot supply the 2000 sheets of A4 glossy paper as it is currently unavailable. Additionally, the 1000 sheets of cardstock in assorted colors cannot be supplied as the supplier's delivery would be after your deadline of April 20, 2025.
+Unfortunately we cannot confirm any items from this request.
 
-The total for the available items is $243.00, and we will ensure delivery by your deadline.
+Not supplied:
+- 10,000 sheets of A4 white paper: our supplier cannot deliver it before your 2025-04-15 deadline.
+- 5,000 sheets of A3 colored paper (assorted colors): we don't carry this exact product, and we won't substitute a different one without your approval.
+- 500 reams of cardboard for signage: we don't carry this product."
+16,2025-04-13,43909.1,4228.400000000001,"Thank you for your request.
 
-Thank you for your understanding!
+Confirmed for delivery by 2025-04-15:
+- 100 sheets of poster board: supplied as Large poster paper (24x36 inches), 100 x $1.00 = $100.00
+No bulk discount: orders under 500 units are charged at list price.
+Total: $100.00
 
-Best regards,
-Northfield Paper Works"
-20,2025-04-17,45081.65,4192.25,"Your order has been confirmed! You will receive 5,000 flyers and 2,000 large poster papers (24x36 inches) delivered by May 15, 2025. A bulk discount of 15% has been applied, bringing your total to $2337.50. The tickets you requested are currently unavailable as they are not carried. Thank you for your order!"
+Not supplied:
+- 500 sheets of A4 printer paper: our supplier cannot deliver it before your 2025-04-15 deadline.
+- 200 sheets of colorful construction paper: our supplier cannot deliver it before your 2025-04-15 deadline."
+17,2025-04-14,43956.6,4178.400000000001,"Thank you for your request.
+
+Confirmed for delivery by 2025-04-15:
+- 500 units of paper plates (biodegradable): supplied as Paper plates, 500 x $0.10 less 5% = $47.50
+Bulk discount: 5%, because the quoted order totals 500 units (5% from 500 units, 10% from 1,000, 15% from 5,000).
+Total: $47.50
+
+Not supplied:
+- 1,000 sheets of A4 white printer paper: our supplier cannot deliver it before your 2025-04-15 deadline.
+- 500 sheets of A3 colored paper (assorted colors): we don't carry this exact product, and we won't substitute a different one without your approval.
+- 2,000 units of table napkins (white): our supplier cannot deliver it before your 2025-04-15 deadline.
+- 1,000 units of paper cups (biodegradable): our supplier cannot deliver it before your 2025-04-15 deadline."
+18,2025-04-14,43956.6,4178.400000000001,"Thank you for your request.
+
+Unfortunately we cannot confirm any items from this request.
+
+Not supplied:
+- 500 sheets of high-quality white cardstock: our supplier cannot deliver it before your 2025-04-15 deadline.
+- 200 sheets of colored paper in assorted colors: our supplier cannot deliver it before your 2025-04-15 deadline.
+- 1,000 sheets of standard printing paper: our supplier cannot deliver it before your 2025-04-15 deadline."
+19,2025-04-15,43941.6,4178.400000000001,"Thank you for your request.
+
+Confirmed for delivery by 2025-04-20:
+- 1,000 sheets of cardstock in assorted colors: supplied as Cardstock, 1,000 x $0.15 less 10% = $135.00
+Bulk discount: 10%, because the quoted order totals 1,000 units (5% from 500 units, 10% from 1,000, 15% from 5,000).
+Total: $135.00
+
+Not supplied:
+- 2,000 sheets of A4 glossy paper: our supplier cannot deliver it before your 2025-04-20 deadline.
+- 1,500 sheets of A3 matte paper: our supplier cannot deliver it before your 2025-04-20 deadline."
+20,2025-04-17,43724.1,3968.4,"Thank you for your request.
+
+Confirmed for delivery by 2025-05-15:
+- 5,000 units of flyers: supplied as Flyers, 5,000 x $0.15 less 15% = $637.50
+- 2,000 units of posters: supplied as Large poster paper (24x36 inches), 2,000 x $1.00 less 15% = $1,700.00
+Bulk discount: 15%, because the quoted order totals 7,000 units (5% from 500 units, 10% from 1,000, 15% from 5,000).
+Total: $2,337.50
+
+Not supplied:
+- 10,000 units of tickets: we don't carry this product."

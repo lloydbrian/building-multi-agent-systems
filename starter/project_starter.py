@@ -590,6 +590,7 @@ def search_quote_history(search_terms: List[str], limit: int = 5) -> List[Dict]:
 
 
 import difflib
+import re
 from smolagents import OpenAIServerModel, ToolCallingAgent, tool
 
 # Set up and load your env parameters and instantiate your model.
@@ -608,6 +609,31 @@ orchestrator_model = OpenAIServerModel(**model_settings, parallel_tool_calls=Fal
 # Catalog unit prices, used as the customer list price and the supplier restock cost.
 catalog_prices = {item["item_name"]: item["unit_price"] for item in paper_supplies}
 
+# Unit convention: catalog prices are per sheet or per single item; 1 ream = 500 sheets.
+SHEETS_PER_REAM = 500
+UNKNOWN_PACK_UNITS = {"packet", "pack", "box", "case", "carton", "bundle"}
+
+# A product word in the request must also appear in the catalog name (e.g. cardstock is never sold as colored paper).
+PRODUCT_WORDS = {
+    "cardstock": ("cardstock", "cover stock"), "card stock": ("cardstock", "cover stock"),
+    "cardboard": ("cardboard",), "glossy": ("glossy",), "matte": ("matte",), "recycled": ("recycled",),
+    "kraft": ("kraft",), "construction": ("construction",), "poster": ("poster",), "banner": ("banner",),
+    "envelope": ("envelope",), "napkin": ("napkin",), "cup": ("cup",), "plate": ("plate",),
+    "streamer": ("streamer",), "tape": ("tape",), "flyer": ("flyer",), "photo": ("photo",),
+    "ticket": ("ticket",), "balloon": ("balloon",),
+}
+
+# Generic wording that always means one catalog item, applied when the agent leaves catalog_item empty.
+CATALOG_ALIASES = {
+    "printer paper": "Standard copy paper", "printing paper": "Standard copy paper",
+    "copy paper": "Standard copy paper", "copier paper": "Standard copy paper",
+}
+
+# Order lines for the request being handled, plus request-level state (quote discount, first transaction row).
+# handle_request resets both; tools refer to lines by number.
+order_lines: List[Dict] = []
+order_state: Dict = {}
+
 
 def resolve_item_name(item_name: str) -> Union[str, None]:
     """Return the exact catalog name for a case-insensitive match, or None."""
@@ -623,7 +649,55 @@ def unknown_item_message(item_name: str) -> str:
     return f"'{item_name}' is not an exact catalog name.{hint}"
 
 
-DISCOUNT_RATES = (0.0, 0.05, 0.10, 0.15)
+def units_per(unit: str) -> Union[int, None]:
+    """Catalog units in one customer unit (1 for sheets or single items), or None if the pack size is unknown."""
+    unit = unit.strip().lower().rstrip("s")
+    if "ream" in unit:
+        return SHEETS_PER_REAM
+    if unit in UNKNOWN_PACK_UNITS:
+        return None
+    return 1
+
+
+def product_mismatch(requested_item: str, catalog_item: str) -> Union[str, None]:
+    """Return why a catalog item is a different product from the request, or None if it matches."""
+    requested, catalog = requested_item.lower(), catalog_item.lower()
+    matched_words = [word for word in PRODUCT_WORDS if word in requested]
+    for word in matched_words:
+        if not any(stem in catalog for stem in PRODUCT_WORDS[word]):
+            options = [n for n in catalog_prices if any(stem in n.lower() for stem in PRODUCT_WORDS[word])]
+            hint = f" Catalog items that are {word}: {', '.join(options)}" if options else f" No catalog item is {word}"
+            return f"the request is for {word}, but {catalog_item} is a different product.{hint}"
+    sizes = set(re.findall(r"\ba[345]\b", requested))
+    catalog_sizes = set(re.findall(r"\ba[345]\b", catalog))
+    if sizes and catalog_sizes and not sizes & catalog_sizes:
+        return f"the request is for {'/'.join(s.upper() for s in sizes)} size, but {catalog_item} is a different size"
+    if sizes & {"a3", "a5"} and not matched_words:
+        return f"{'/'.join(s.upper() for s in sizes)} size paper is not stocked"
+    return None
+
+
+def same_requested_line(requested_item: str, quantity: int) -> Union[Dict, None]:
+    """Find a registered line this call repeats: same wording, or a shorter retry of it at the same quantity."""
+    words = set(re.findall(r"[a-z0-9%]+", requested_item.lower()))
+    for l in order_lines:
+        existing = set(re.findall(r"[a-z0-9%]+", l["requested_item"].lower()))
+        if l["requested_item"].lower() == requested_item.strip().lower():
+            return l
+        if l["quantity"] == int(quantity) and words < existing:
+            return l
+    return None
+
+
+def catalog_options(requested_item: str) -> List[str]:
+    """Catalog items matching a product word in the request (e.g. all cardstock items for 'colorful cardstock')."""
+    words = [w for w in PRODUCT_WORDS if w in requested_item.lower()]
+    return [n for n in catalog_prices if words and all(any(stem in n.lower() for stem in PRODUCT_WORDS[w]) for w in words)]
+
+
+def find_line(line: int) -> Union[Dict, None]:
+    """Return the order line with this number, or None."""
+    return next((l for l in order_lines if l["line"] == line), None)
 
 
 def bulk_discount_rate(total_units: int) -> float:
@@ -658,60 +732,93 @@ def check_inventory(as_of_date: str) -> str:
 
 
 @tool
-def check_stock_level(item_name: str, requested_quantity: int, as_of_date: str) -> str:
+def check_stock_level(
+    requested_item: str, quantity: int, unit: str, catalog_item: str, request_date: str, needed_by: str
+) -> str:
     """
-    Check whether stock of one catalog item covers a requested quantity on a date.
+    Register one requested order line and check whether stock covers it. Call once per requested line.
 
     Args:
-        item_name: Exact catalog item name.
-        requested_quantity: Units the customer wants.
-        as_of_date: Request date, YYYY-MM-DD.
+        requested_item: The customer's own wording for the item, e.g. "heavy cardstock (white)".
+        quantity: Quantity as the customer wrote it, e.g. 500.
+        unit: Unit as the customer wrote it, e.g. "sheets", "reams", "rolls", "packets".
+        catalog_item: Exact catalog name of the same product, or "" if no catalog item is that product.
+        request_date: Request date, YYYY-MM-DD.
+        needed_by: Customer delivery deadline, YYYY-MM-DD.
     """
-    exact_name = resolve_item_name(item_name)
+    line = same_requested_line(requested_item, quantity)
+    if line is None:
+        line = {"line": len(order_lines) + 1, "requested_item": requested_item.strip()}
+        order_lines.append(line)
+    requested_item = line["requested_item"]  # retries are always judged against the customer's original wording
+    # A line declined after a product mismatch keeps that reason: no exact match, no substitution.
+    declined_reason = "no_match" if line.get("rejected") else "not_carried"
+    line.update(quantity=int(quantity), unit=unit, request_date=request_date, needed_by=needed_by,
+                catalog_item=None, units=None, status="UNAVAILABLE", reason=declined_reason)
+    prefix = f"Line {line['line']} ({requested_item}):"
+    if catalog_item.strip().lower() == "none":
+        line["reason"] = "no_match"
+        return f"{prefix} UNAVAILABLE, declined: no exact catalog match."
+    if not catalog_item.strip():
+        catalog_item = next((item for alias, item in CATALOG_ALIASES.items() if alias in requested_item.lower()), "")
+    if not catalog_item:
+        options = catalog_options(requested_item)
+        if options and not line.get("rejected"):
+            return (f"{prefix} NOT REGISTERED, the catalog has matching items: {', '.join(options)}. Call again with "
+                    f"one of them if it is the same product, or with catalog_item 'none' to decline.")
+        return f"{prefix} UNAVAILABLE, no matching catalog item."
+    exact_name = resolve_item_name(catalog_item)
     if exact_name is None:
-        return unknown_item_message(item_name)
-    item_name = exact_name
-    stock = int(get_stock_level(item_name, as_of_date)["current_stock"].iloc[0])
-    min_level = pd.read_sql(
-        "SELECT min_stock_level FROM inventory WHERE item_name = :name",
-        db_engine,
-        params={"name": item_name},
-    )
-    min_stock = int(min_level["min_stock_level"].iloc[0]) if not min_level.empty else 0
-    if stock >= requested_quantity:
-        low = " Stock will fall below its reorder level." if stock - requested_quantity < min_stock else ""
-        return f"AVAILABLE: {item_name} has {stock} in stock.{low}"
-    return f"SHORT: {item_name} has {stock} in stock, {requested_quantity} wanted. Call reorder_stock."
+        return f"{prefix} {unknown_item_message(catalog_item)} Call again with an exact name or ''."
+    mismatch = product_mismatch(requested_item, exact_name)
+    if mismatch:
+        line.update(reason="no_match", rejected=True)
+        return f"{prefix} REJECTED, {mismatch}. Call again with a matching catalog item, or '' if none."
+    factor = units_per(unit)
+    if factor is None:
+        line["reason"] = "unit"
+        return f"{prefix} UNAVAILABLE, the number of items per {unit} is unknown; the customer must confirm it."
+    units = int(quantity) * factor
+    line.update(catalog_item=exact_name, units=units)
+    stock = int(get_stock_level(exact_name, request_date)["current_stock"].iloc[0])
+    conversion = f" ({quantity} {unit} x {factor} = {units} sheets)" if factor > 1 else ""
+    if stock >= units:
+        line.update(status="AVAILABLE", reason=None)
+        return f"{prefix} AVAILABLE, {units} x {exact_name}{conversion}."
+    line["status"] = "SHORT"
+    return f"{prefix} SHORT, {units} x {exact_name} wanted{conversion}, {stock} in stock. Call reorder_stock({line['line']})."
 
 
 @tool
-def reorder_stock(item_name: str, requested_quantity: int, order_date: str, needed_by: str) -> str:
+def reorder_stock(line: int) -> str:
     """
-    Restock an item so a customer order can be covered. Buys the shortfall plus a reorder
-    buffer. Refuses if the supplier cannot deliver by the deadline or cash is short.
+    Restock a SHORT order line from the supplier: buys the shortfall plus the item's reorder level.
+    Refuses if the supplier cannot deliver by the customer's deadline or cash is short.
 
     Args:
-        item_name: Exact catalog item name.
-        requested_quantity: Units the customer wants.
-        order_date: Request date, YYYY-MM-DD.
-        needed_by: Customer delivery deadline, YYYY-MM-DD.
+        line: Order line number returned by check_stock_level.
     """
-    exact_name = resolve_item_name(item_name)
-    if exact_name is None:
-        return "UNAVAILABLE: " + unknown_item_message(item_name)
-    item_name = exact_name
-    stock = int(get_stock_level(item_name, order_date)["current_stock"].iloc[0])
-    if stock >= requested_quantity:
-        return f"AVAILABLE: no reorder needed, {stock} x {item_name} in stock."
-    quantity = requested_quantity - stock + 100
-    delivery_date = get_supplier_delivery_date(order_date, quantity)
-    if delivery_date > needed_by:
-        return f"UNAVAILABLE: supplier delivery would be {delivery_date}, after the {needed_by} deadline."
-    cost = round(quantity * catalog_prices[item_name], 2)
-    if cost > get_cash_balance(order_date):
-        return "UNAVAILABLE: restock not possible right now."
-    create_transaction(item_name, "stock_orders", quantity, cost, order_date)
-    return f"AVAILABLE: restock arranged, arriving {delivery_date}, before the {needed_by} deadline."
+    order_line = find_line(line)
+    if order_line is None or order_line["status"] != "SHORT":
+        return f"Line {line} is not a SHORT line; nothing to reorder."
+    item, date = order_line["catalog_item"], order_line["request_date"]
+    stock = int(get_stock_level(item, date)["current_stock"].iloc[0])
+    min_level = pd.read_sql(
+        "SELECT min_stock_level FROM inventory WHERE item_name = :name", db_engine, params={"name": item}
+    )
+    buffer = int(min_level["min_stock_level"].iloc[0]) if not min_level.empty else 100
+    quantity = order_line["units"] - stock + buffer
+    delivery_date = get_supplier_delivery_date(date, quantity)
+    if delivery_date > order_line["needed_by"]:
+        order_line.update(status="UNAVAILABLE", reason="late")
+        return f"Line {line}: UNAVAILABLE, supplier delivery {delivery_date} is after the {order_line['needed_by']} deadline."
+    cost = round(quantity * catalog_prices[item], 2)
+    if cost > get_cash_balance(date):
+        order_line.update(status="UNAVAILABLE", reason="restock")
+        return f"Line {line}: UNAVAILABLE, restock not possible right now."
+    create_transaction(item, "stock_orders", quantity, cost, date)
+    order_line.update(status="AVAILABLE", reason=None)
+    return f"Line {line}: AVAILABLE, restock arriving {delivery_date}, before the {order_line['needed_by']} deadline."
 
 
 # Tools for quoting agent
@@ -734,55 +841,47 @@ def search_past_quotes(search_terms: list) -> str:
 
 
 @tool
-def calculate_quote(items: dict) -> str:
+def calculate_quote() -> str:
     """
-    Price an order at list price and apply the bulk discount based on total units.
-
-    Args:
-        items: Mapping of exact catalog item name to quantity, e.g. {"Cardstock": 200}.
+    Price every AVAILABLE order line at list price with one bulk discount based on the total units.
     """
-    total_units = sum(int(qty) for qty in items.values())
+    available = [l for l in order_lines if l["status"] == "AVAILABLE"]
+    if not available:
+        return "No available lines to price."
+    total_units = sum(l["units"] for l in available)
     rate = bulk_discount_rate(total_units)
-    lines = []
-    total = 0.0
-    for raw_name, qty in items.items():
-        name = resolve_item_name(raw_name)
-        if name is None:
-            lines.append("Not priced: " + unknown_item_message(raw_name))
-            continue
-        line_total = round(int(qty) * catalog_prices[name] * (1 - rate), 2)
-        total += line_total
-        lines.append(f"{name}: {qty} x ${catalog_prices[name]:.2f} less {rate:.0%} = ${line_total:.2f}")
-    lines.append(f"Bulk discount: {rate:.0%} for {total_units} units. Total: ${total:.2f}")
-    return "\n".join(lines)
+    order_state.update(total_units=total_units, rate=rate)
+    output = []
+    for l in available:
+        l["line_total"] = round(l["units"] * catalog_prices[l["catalog_item"]] * (1 - rate), 2)
+        l["status"] = "QUOTED"
+        output.append(f"Line {l['line']}: {l['units']} x {l['catalog_item']} less {rate:.0%} = ${l['line_total']:.2f}")
+    output.append(f"Bulk discount {rate:.0%} for {total_units} units. Total ${sum(l['line_total'] for l in available):.2f}")
+    return "\n".join(output)
 
 
 # Tools for ordering agent
 
 @tool
-def fulfill_order(item_name: str, quantity: int, line_total: float, sale_date: str) -> str:
+def fulfill_order() -> str:
     """
-    Record a sale for one item if enough stock is on hand.
-
-    Args:
-        item_name: Exact catalog item name.
-        quantity: Units sold.
-        line_total: Quoted price for this line, after discount.
-        sale_date: Date of the sale, YYYY-MM-DD.
+    Record the sale of every QUOTED order line at its quoted price, checking stock line by line.
     """
-    exact_name = resolve_item_name(item_name)
-    if exact_name is None:
-        return "NOT FULFILLED: " + unknown_item_message(item_name)
-    item_name = exact_name
-    # Guard against prices that did not come from calculate_quote.
-    list_total = quantity * catalog_prices[item_name]
-    if not any(abs(line_total - round(list_total * (1 - rate), 2)) <= 0.01 for rate in DISCOUNT_RATES):
-        return f"NOT FULFILLED: ${line_total:.2f} is not a valid quote for {quantity} x {item_name}."
-    stock = int(get_stock_level(item_name, sale_date)["current_stock"].iloc[0])
-    if stock < quantity:
-        return f"NOT FULFILLED: only {stock} x {item_name} in stock."
-    transaction_id = create_transaction(item_name, "sales", quantity, line_total, sale_date)
-    return f"SOLD: {quantity} x {item_name} for ${line_total:.2f} (transaction {transaction_id})."
+    quoted = [l for l in order_lines if l["status"] == "QUOTED"]
+    if not quoted:
+        return "No quoted lines to sell."
+    results = []
+    for order_line in quoted:
+        item, units, date = order_line["catalog_item"], order_line["units"], order_line["request_date"]
+        stock = int(get_stock_level(item, date)["current_stock"].iloc[0])
+        if stock < units:
+            order_line.update(status="FAILED", reason="sale_failed")
+            results.append(f"Line {order_line['line']}: NOT FULFILLED, only {stock} x {item} in stock.")
+            continue
+        create_transaction(item, "sales", units, order_line["line_total"], date)
+        order_line.update(status="SOLD", reason=None)
+        results.append(f"Line {order_line['line']}: SOLD {units} x {item} for ${order_line['line_total']:.2f}.")
+    return "\n".join(results)
 
 
 @tool
@@ -801,6 +900,80 @@ def financial_summary(as_of_date: str) -> str:
     )
 
 
+# Customer reply, built from the order lines and the recorded sale transactions
+
+def last_transaction_row() -> int:
+    """Return the highest transaction row number, used to find the rows a request creates."""
+    return int(pd.read_sql("SELECT COALESCE(MAX(rowid), 0) AS last_row FROM transactions", db_engine)["last_row"].iloc[0])
+
+
+def match_recorded_sales() -> Dict[int, Dict]:
+    """Match SOLD lines to the sale rows recorded during this request (same item, units and price)."""
+    rows = pd.read_sql(
+        "SELECT item_name, units, price FROM transactions WHERE transaction_type = 'sales' AND rowid > :start",
+        db_engine,
+        params={"start": order_state["start_row"]},
+    ).to_dict(orient="records")
+    matched = {}
+    for l in order_lines:
+        if l["status"] != "SOLD":
+            continue
+        for row in rows:
+            if row["item_name"] == l["catalog_item"] and int(row["units"]) == l["units"] and abs(row["price"] - l["line_total"]) < 0.005:
+                matched[l["line"]] = row
+                rows.remove(row)
+                break
+    return matched
+
+
+def decline_reason(order_line: Dict) -> str:
+    """Customer-facing reason for a line that was not sold."""
+    reasons = {
+        "not_carried": "we don't carry this product.",
+        "no_match": "we don't carry this exact product, and we won't substitute a different one without your approval.",
+        "unit": f"please tell us how many items are in each {order_line['unit'].rstrip('s')} so we can quote it.",
+        "late": f"our supplier cannot deliver it before your {order_line['needed_by']} deadline.",
+        "restock": "we cannot restock it in time.",
+    }
+    return reasons.get(order_line["reason"], "we could not complete this line, so it has not been charged.")
+
+
+def compose_customer_reply() -> str:
+    """Confirm only lines with a recorded sale; give a specific reason for every other line."""
+    sales = match_recorded_sales()
+    confirmed = [l for l in order_lines if l["line"] in sales]
+    declined = [l for l in order_lines if l not in confirmed]
+    parts = ["Thank you for your request."]
+    if confirmed:
+        rate = order_state.get("rate", 0.0)
+        parts.append(f"\nConfirmed for delivery by {confirmed[0]['needed_by']}:")
+        for l in confirmed:
+            sale = sales[l["line"]]
+            units, item = int(sale["units"]), sale["item_name"]
+            conversion = f" = {units:,} sheets at {SHEETS_PER_REAM} sheets per ream" if units != l["quantity"] else ""
+            discount = f" less {rate:.0%}" if rate else ""
+            parts.append(
+                f"- {l['quantity']:,} {l['unit']} of {l['requested_item']}{conversion}: supplied as {item}, "
+                f"{units:,} x ${catalog_prices[item]:.2f}{discount} = ${sale['price']:,.2f}"
+            )
+        total = sum(sales[l["line"]]["price"] for l in confirmed)
+        if rate:
+            parts.append(
+                f"Bulk discount: {rate:.0%}, because the quoted order totals {order_state['total_units']:,} units "
+                f"(5% from 500 units, 10% from 1,000, 15% from 5,000)."
+            )
+        else:
+            parts.append("No bulk discount: orders under 500 units are charged at list price.")
+        parts.append(f"Total: ${total:,.2f}")
+    else:
+        parts.append("\nUnfortunately we cannot confirm any items from this request.")
+    if declined:
+        parts.append("\nNot supplied:")
+        for l in declined:
+            parts.append(f"- {l['quantity']:,} {l['unit']} of {l['requested_item']}: {decline_reason(l)}")
+    return "\n".join(parts)
+
+
 # Set up your agents and create an orchestration agent that will manage them.
 
 inventory_agent = ToolCallingAgent(
@@ -808,58 +981,69 @@ inventory_agent = ToolCallingAgent(
     model=model,
     name="inventory_agent",
     description=(
-        "Maps requested items to exact catalog names, checks stock on the request date and "
-        "restocks from the supplier when short. Give it the item list, request date and delivery deadline."
+        "Registers each requested line with the customer's wording, quantity and unit, maps it to a catalog "
+        "item, checks stock and restocks when short. Give it the full request, request date and deadline."
     ),
     instructions=(
-        "1. Call check_inventory ONCE with the request date.\n"
-        "2. Map each requested item to one exact catalog name from that list by paper type, ignoring "
-        "size, color and quality words (e.g. 'A4 glossy paper' -> 'Glossy paper', 'heavy cardstock' -> "
-        "'Cardstock', 'printer paper' -> 'Standard copy paper', 'poster board' -> 'Large poster paper (24x36 inches)'). "
-        "If no catalog item is that kind of product (e.g. balloons, tickets), it is 'not carried'.\n"
-        "3. For each mapped item call check_stock_level; if it says SHORT, call reorder_stock with the "
-        "requested quantity, order_date = request date and needed_by = customer deadline.\n"
-        "An item is AVAILABLE only if check_stock_level or reorder_stock returned AVAILABLE for it.\n"
-        "4. Final answer: one line per item, '<exact catalog name> | <quantity> | AVAILABLE' or "
-        "'<customer wording> | <quantity> | UNAVAILABLE: <reason>' (not carried, or the supplier cannot "
-        "deliver by the deadline)."
+        "1. Call check_inventory ONCE with the request date. Every name in that list is a catalog item we sell "
+        "and can restock, even when its stock is 0.\n"
+        "2. For EVERY requested line, call check_stock_level once with the customer's own wording as "
+        "requested_item, the quantity and unit exactly as written (e.g. 500 and 'reams'; use 'units' if the "
+        "customer gives no unit), the exact catalog name of the same product, the request date and the deadline. "
+        "Quantities in reams are fine: the tool converts them to sheets. Match by product type; size, colour "
+        "and quality words may be ignored (e.g. 'A4 glossy paper' -> 'Glossy paper', 'printer paper', "
+        "'printing paper' or 'copy paper' -> 'Standard copy paper', 'poster board' -> "
+        "'Large poster paper (24x36 inches)'), but never switch "
+        "product type (cardstock is not colored paper). Use catalog_item '' only when no catalog item is that "
+        "kind of product (e.g. balloons, tickets), never because stock is low. To retry a line, reuse its original "
+        "requested_item wording. If the tool says REJECTED, call it again with a matching item or ''.\n"
+        "3. If a line is SHORT, call reorder_stock with its line number.\n"
+        "4. Final answer: the latest status of each line."
     ),
-    max_steps=8,
+    max_steps=12,
 )
 
 quoting_agent = ToolCallingAgent(
     tools=[search_past_quotes, calculate_quote],
     model=model,
     name="quoting_agent",
-    description="Prices available items with bulk discounts. Give it exact catalog names and quantities.",
+    description="Prices all available order lines with the bulk discount.",
     instructions=(
-        "Call search_past_quotes once with one keyword, then call calculate_quote ONCE with all items together "
-        "(the discount depends on total units), using exact catalog names. Final answer: one line per item '<exact catalog name> | <quantity> | "
-        "<line total>', then the discount rate and order total, exactly as calculated."
+        "Call search_past_quotes once with one product keyword, then call calculate_quote once. "
+        "Final answer: the calculate_quote output."
     ),
-    max_steps=6,
+    max_steps=4,
 )
 
 sales_agent = ToolCallingAgent(
     tools=[fulfill_order, financial_summary],
     model=model,
     name="sales_agent",
-    description="Records the sale of quoted items. Give it each item's exact name, quantity, line total and the request date.",
+    description="Finalizes all quoted order lines. Give it the request date.",
     instructions=(
-        "Call fulfill_order once per item with the exact quantity and quoted line total you were given and the "
-        "request date as sale_date. Never change a quantity or price; if an item is NOT FULFILLED, just report it. "
-        "Then call financial_summary once as a health check. Final answer: the SOLD or NOT FULFILLED line "
-        "for each item. Do not include the financial summary."
+        "Call fulfill_order once, then call financial_summary once with the request date as a health check. "
+        "Final answer: the SOLD or NOT FULFILLED result for each line."
     ),
-    max_steps=8,
+    max_steps=10,
 )
 
-# Replace smolagents' default verbose report format so workers return the compact per-item lines above.
+# Replace smolagents' default verbose report format so workers return compact results.
 for worker in (inventory_agent, quoting_agent, sales_agent):
     worker.prompt_templates["managed_agent"]["task"] = (
         "You are '{{name}}'. Task from your manager:\n{{task}}\n"
-        "Follow your instructions and put the complete result in final_answer, using exact catalog names."
+        "Follow your instructions and put the complete result in final_answer."
     )
+
+def all_lines_finalized(final_answer, memory, agent=None) -> bool:
+    """Orchestrator final-answer check: every line must be declined, sold or failed before it finishes."""
+    for status, next_step in (("SHORT", "ask inventory_agent to reorder them"),
+                              ("AVAILABLE", "ask quoting_agent to price them"),
+                              ("QUOTED", "ask sales_agent to finalize them")):
+        pending = [str(l["line"]) for l in order_lines if l["status"] == status]
+        if pending:
+            raise ValueError(f"Lines {', '.join(pending)} are still {status}: {next_step} before finishing.")
+    return True
+
 
 orchestrator = ToolCallingAgent(
     tools=[],
@@ -867,34 +1051,34 @@ orchestrator = ToolCallingAgent(
     managed_agents=[inventory_agent, quoting_agent, sales_agent],
     name="orchestrator",
     instructions=(
-        "You handle customer paper-supply requests for Northfield Paper Works. The request date is the "
-        "'Date of request' at the end of the message; the delivery deadline is the date the customer needs it by. Steps:\n"
-        "1. Send inventory_agent the requested items, quantities, request date and delivery deadline.\n"
-        "2. Send quoting_agent only the AVAILABLE items, using the exact catalog names inventory_agent returned.\n"
-        "3. Send sales_agent the same items with their quoted line totals and the request date.\n"
-        "Call one agent at a time and wait for its answer. Call each agent once. Every AVAILABLE item must go "
-        "through steps 2 and 3. If nothing is available, skip steps 2-3.\n"
-        "4. Final answer, written to the customer as the company: items confirmed with quantities, prices, "
-        "the bulk discount applied (or that orders under 500 units get no bulk discount) and the total, "
-        "delivery by their deadline, and a short reason for any item "
-        "that cannot be supplied (not carried, or the supplier cannot deliver in time). Only list items as "
-        "confirmed if sales_agent reported them SOLD. Never mention costs, margins, cash, stock counts, "
-        "internal tools, agents or errors."
+        "You coordinate customer paper-supply requests for Northfield Paper Works. The request date is the "
+        "'Date of request' at the end of the message; the deadline is the date the customer needs delivery by. Steps:\n"
+        "1. Send inventory_agent every requested line exactly as the customer wrote it (quantity, unit and "
+        "description), plus the request date and deadline.\n"
+        "2. If any line is AVAILABLE, ask quoting_agent to price the available lines.\n"
+        "3. If lines were quoted, ask sales_agent to finalize the quoted lines for the request date.\n"
+        "Call one agent at a time and wait for its answer. Call each agent once, unless a check tells you lines "
+        "are still pending.\n"
+        "4. Final answer: one short internal summary of the outcome. The customer reply is generated from "
+        "the recorded sales."
     ),
-    max_steps=6,
+    final_answer_checks=[all_lines_finalized],
+    max_steps=9,
 )
 
 
 def handle_request(request_text: str) -> str:
-    """Run one customer request through the orchestrator and return the customer reply."""
-    fallback = "Sorry, we could not process your request right now. Please contact us to complete your order."
+    """Run one request through the agents and return a customer reply built from the recorded outcome."""
+    order_lines.clear()
+    order_state.clear()
+    order_state["start_row"] = last_transaction_row()
     try:
-        reply = orchestrator.run(request_text)
+        orchestrator.run(request_text)
     except Exception as e:
         print(f"Error handling request: {e}")
-        return fallback
-    # A non-text result means the agent ran out of steps or hit an API error; never show that to the customer.
-    return reply if isinstance(reply, str) else fallback
+    if not order_lines:
+        return "Sorry, we could not process your request right now. Please contact us to complete your order."
+    return compose_customer_reply()
 
 
 
