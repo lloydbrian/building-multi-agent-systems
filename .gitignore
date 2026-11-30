@@ -1,0 +1,51 @@
+# Secrets
+.env
+.env.*
+!.env.example
+.envrc
+*.pem
+*.key
+
+# Local notes (contains a key)
+docs/project-openai-limited-api-key.md
+
+# Generated SQLite database (starter creates northfield_paper.db)
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.ipynb_checkpoints/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Node (only if mermaid-cli is installed locally)
+node_modules/
+
+# Logs
+*.log
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini
+
+# Local tooling
+.claude/settings.local.json
+kickoff.md
+*.zip
